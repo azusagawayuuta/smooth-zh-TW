@@ -293,7 +293,12 @@ fn limits(ui: &mut Ui, mut a: Rect) {
     a.cut_top(4.0);
     if plans(st).next().is_none() {
         let foot = a.cut_bottom(36.0);
-        ui.empty(a, g::BOLT, tr("No numbers yet"), tr("Choose where they should come from"));
+        ui.empty(
+            a,
+            g::BOLT,
+            tr("No numbers yet"),
+            if st.claude_ready { tr("Use Claude Code in a terminal once; the desktop app passes on nothing") } else { tr("Choose where they should come from") },
+        );
         ui.button(foot, None, tr("Choose sources"), Kind::Normal, Act::Open(What::Settings(Page::Ai)));
         return;
     }

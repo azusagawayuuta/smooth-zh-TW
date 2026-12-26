@@ -3,6 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::config::Hide;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -89,9 +90,15 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
             }
+            // Like the switch of the Windows taskbar. Hiding only when in the way is in the settings.
+            let (glyph, label, hide) = match st.cfg.bar.hide {
+                Hide::Never => (g::HIDE, tr("Hide the bar by itself"), Hide::Always),
+                _ => (g::PIN, tr("Always show the bar"), Hide::Never),
+            };
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+                i(glyph, label, Act::Set(std::rc::Rc::new(move |c| c.bar.hide = hide))),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),

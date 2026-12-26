@@ -364,7 +364,12 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             if st.claude_ready {
-                l.row("Claude Code", tr("Connected: limits update while you use it"), 0.0);
+                // Only the program in a terminal has a status line; the desktop app never calls it.
+                let heard = st.accounts.iter().any(|p| p.id == "claude");
+                l.row("Claude Code", if heard { tr("Connected: limits update while you use it") } else { tr("Connected, but nothing has arrived yet") }, 0.0);
+                if !heard {
+                    l.note(tr("Only Claude Code in a terminal passes on its limits, after its first answer. The Claude desktop app does not."));
+                }
             } else {
                 l.button("Claude Code", tr("Reads your limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
             }
