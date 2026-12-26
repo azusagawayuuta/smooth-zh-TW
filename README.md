@@ -3,14 +3,17 @@
 這是 [fursonek/smooth](https://github.com/fursonek/smooth) v0.5.0 的修改版，加入繁體中文（台灣）介面。
 本專案與原作者無關，問題請勿回報給原作者。
 
-This is an unofficial, modified version of Smooth v0.5.0 by fursonek and the Smooth contributors. Modified on 2026-12-26.
+This is an unofficial, modified version of Smooth v0.5.0 by fursonek and the Smooth contributors. Modified on 2026-12-26 and 2026-12-27.
 
 ## 修改內容 / Changes
 
 - 新增繁體中文介面（`crates/core/src/zh.txt`）與語言選項；系統地區為台灣、香港、澳門時自動套用。
 - 日期、時間與時間長度改用中文格式。
 - 支援中文輸入：「計時 10」、「明天 15:30」，並可辨識中文訊息中的驗證碼。
+- 工具列右鍵選單新增「自動隱藏工具列」開關（2026-12-27）。
+- AI 用量限額在尚未收到資料時會說明原因：只有終端機版的 Claude Code 會提供限額（2026-12-27）。
 - Added a Traditional Chinese interface, language option, date and time formats, and Chinese input for timers, events and login codes.
+- Added an auto-hide switch to the bar's right-click menu, and an explanation when Claude Code has not reported any limits yet.
 
 ## 使用前請注意
 
