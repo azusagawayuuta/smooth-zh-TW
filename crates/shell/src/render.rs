@@ -204,6 +204,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
+        "menu-bar" => What::Menu(Menu::Bar),
+        "menu-bar-hiding" => {
+            st.cfg.bar.hide = smooth_core::config::Hide::Always;
+            What::Menu(Menu::Bar)
+        }
+        "waiting" | "waiting-settings" => {
+            st.accounts.clear();
+            st.claude_ready = true;
+            if name == "waiting" {
+                What::Widget(Island::Ai)
+            } else {
+                What::Settings(Page::Ai)
+            }
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
