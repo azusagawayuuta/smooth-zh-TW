@@ -106,6 +106,9 @@ fn plan_limits() {
         ],
         |t| drop(usage::codex(t, 0)),
     );
+    feed(&["Current session: 47% used · resets Dec 27, 3am (Asia/Taipei)\nCurrent week (all models): 67% used · day 6 of 7 · resets Dec 28 at 7:59pm (Asia/Taipei)\nCurrent week (Fable): 72% used · resets 8pm"], |t| {
+        usage::asked(t, 1_782_290_000, 1_782_297_200).into_iter().for_each(look)
+    });
 }
 
 #[test]
