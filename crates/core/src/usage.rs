@@ -158,6 +158,67 @@ pub fn claude(json: &str, seen: i64) -> Option<Plan> {
     (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
 }
 
+/// What `/usage` of Claude Code says, line by line:
+/// `Current week (all models): 67% used · day 6 of 7 · resets Dec 28, 8pm (Asia/Taipei)`.
+/// `local` is `seen` on the user's own clock, which is the one it tells the time by.
+pub fn asked(text: &str, seen: i64, local: i64) -> Option<Plan> {
+    let one = |l: &str| {
+        let (what, rest) = l.trim().strip_prefix("Current ")?.split_once(": ")?;
+        let used: f32 = rest.split_once("% used")?.0.trim().parse().ok()?;
+        let (label, length) = match what {
+            "session" => ("", 5 * 3600),
+            "week" | "week (all models)" => ("", 7 * DAY),
+            w => (w.strip_prefix("week (")?.strip_suffix(')')?, 7 * DAY),
+        };
+        let resets_at = rest.split_once("resets ").and_then(|r| said(r.1, local)).map_or(0, |t| t - local + seen);
+        Some(Window { label: label.into(), used: used.is_finite().then_some(used.clamp(0.0, 100.0))?, resets_at, length })
+    };
+    let windows: Vec<_> = text.lines().filter_map(one).collect();
+    (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
+}
+/// `Dec 28, 8pm (…)` or only `7:59pm`, near or after `local`, in local seconds.
+fn said(s: &str, local: i64) -> Option<i64> {
+    let words: Vec<&str> = s.split(" (").next()?.split([' ', ',']).filter(|w| !w.is_empty() && *w != "at").collect();
+    let (day, time) = match words[..] {
+        [m, d, t] => (Some((m, d.parse::<u8>().ok().filter(|d| (1..=31).contains(d))?)), t),
+        [t] => (None, t),
+        _ => return None,
+    };
+    let time = time.to_ascii_lowercase();
+    let (clock, late) = time.strip_suffix("pm").map(|t| (t, 12)).or_else(|| time.strip_suffix("am").map(|t| (t, 0)))?;
+    let (h, m) = clock.split_once(':').unwrap_or((clock, "0"));
+    let (h, m) = (h.parse::<i64>().ok().filter(|h| (1..=12).contains(h))?, m.parse::<i64>().ok().filter(|m| (0..60).contains(m))?);
+    let time = (h % 12 + late) * 3600 + m * 60;
+    let today = Date::from_days(local.div_euclid(DAY));
+    let Some((month, d)) = day else {
+        let t = today.days() * DAY + time;
+        return Some(if t < local { t + DAY } else { t });
+    };
+    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    let month = month.to_ascii_lowercase();
+    let m = MONTHS.iter().position(|n| month.starts_with(n))? as u8 + 1;
+    // It does not say the year.
+    [-1, 0, 1].map(|y| Date::new(today.y + y, m, d).days() * DAY + time).into_iter().min_by_key(|t| (t - local).abs())
+}
+/// The status line speaks for one session, which may have been idle for long, and says its old numbers again.
+pub fn both(line: Option<Plan>, asked: Option<Plan>) -> Option<Plan> {
+    let (line, mut asked) = match (line, asked) {
+        (Some(l), Some(a)) if l.seen > a.seen => (l, a),
+        (l, a) => return a.or(l),
+    };
+    for l in line.windows {
+        match asked.windows.iter_mut().find(|w| w.label == l.label && w.length == l.length) {
+            // The same window: what is used up in it only grows.
+            Some(w) if (w.resets_at - l.resets_at).abs() < 600 => w.used = w.used.max(l.used),
+            Some(w) if l.resets_at > w.resets_at => *w = l,
+            Some(_) => {}
+            None => asked.windows.push(l),
+        }
+    }
+    asked.seen = line.seen;
+    Some(asked)
+}
+
 /// The last limits recorded in a Codex session file (one JSON object per line).
 pub fn codex(jsonl: &str, seen: i64) -> Option<Plan> {
     jsonl.lines().rev().filter(|l| l.contains("rate_limits")).find_map(|l| {
@@ -261,6 +322,32 @@ mod tests {
         assert_eq!(p.windows, [win(34.0, 1000, 18000), win(58.5, 2000, 7 * DAY)]);
         assert_eq!(claude(r#"{"rate_limits":{}}"#, 0), None);
         assert_eq!(claude("nope", 0), None);
+    }
+    #[test]
+    fn reads_what_claude_code_answers() {
+        // 27 December 2026, 01:06 in a place eight hours ahead.
+        let local = Date::new(2026, 12, 27).days() * DAY + 3960;
+        let at = |d: u8, h: i64| Date::new(2026, 12, d).days() * DAY + (h - 8) * 3600;
+        let text = "You are using your subscription\n\nCurrent session: 47% used · 3h 5m of 5h · resets Dec 27, 3am (Asia/Taipei)\nCurrent week (all models): 67% used · day 6 of 7 · resets Dec 28, 8pm (Asia/Taipei)\nCurrent week (Fable): 72% used · resets Dec 28, 8pm (Asia/Taipei)\n\nLast 24h · 135 requests\n  98%  Check";
+        let p = asked(text, local - 8 * 3600, local).unwrap();
+        assert_eq!(p.windows[..2], [win(47.0, at(27, 3), 18000), win(67.0, at(28, 20), 7 * DAY)]);
+        assert_eq!((p.windows.len(), p.windows[2].label.as_str(), p.windows[2].used), (3, "Fable", 72.0));
+        let t = |s: &str| said(s, local).map(|t| t - local);
+        assert_eq!((t("2:06am"), t("1am"), t("12am (X)")), (Some(3600), Some(DAY - 360), Some(DAY - 3960)));
+        assert_eq!(t("Jan 1 at 12:30pm (X)"), Some(5 * DAY + 45000 - 3960), "the next year");
+        assert_eq!((t("soon"), t("Dec 99, 3am"), t("13pm"), t("Foo 1, 3am"), t("")), (None, None, None, None, None));
+        assert_eq!(asked("Current session: 5% used", 9, 9).unwrap().windows, [win(5.0, 0, 18000)]);
+        assert_eq!((asked("", 0, 0), asked("Please log in", 0, 0)), (None, None));
+    }
+    #[test]
+    fn an_idle_session_does_not_turn_the_numbers_back() {
+        let p = |seen, used, resets| Some(Plan { id: "claude".into(), seen, windows: vec![win(used, resets, 18000)], ..Default::default() });
+        let of = |p: Option<Plan>| p.map(|p| (p.seen, p.windows[0].used));
+        assert_eq!(of(both(p(9, 33.0, 5000), p(5, 47.0, 5060))), Some((9, 47.0)));
+        assert_eq!(of(both(p(9, 50.0, 5000), p(5, 47.0, 5060))), Some((9, 50.0)));
+        assert_eq!(of(both(p(9, 2.0, 23000), p(5, 47.0, 5060))), Some((9, 2.0)), "a new window");
+        assert_eq!(of(both(p(5, 80.0, 5000), p(9, 10.0, 5000))), Some((9, 10.0)), "what was asked last is right");
+        assert_eq!((of(both(p(1, 3.0, 0), None)), of(both(None, p(2, 4.0, 0))), both(None, None)), (Some((1, 3.0)), Some((2, 4.0)), None));
     }
     #[test]
     fn reads_the_last_codex_line() {
