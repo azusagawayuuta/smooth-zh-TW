@@ -364,14 +364,13 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             if st.claude_ready {
-                // Only the program in a terminal has a status line; the desktop app never calls it.
                 let heard = st.accounts.iter().any(|p| p.id == "claude");
-                l.row("Claude Code", if heard { tr("Connected: limits update while you use it") } else { tr("Connected, but nothing has arrived yet") }, 0.0);
+                l.row("Claude Code", if heard { tr("Connected: looks them up every five minutes") } else { tr("Connected, but nothing has arrived yet") }, 0.0);
                 if !heard {
-                    l.note(tr("Only Claude Code in a terminal passes on its limits, after its first answer. The Claude desktop app does not."));
+                    l.note(tr("Claude Code must be installed and signed in. The refresh button in the panel shows what is missing."));
                 }
             } else {
-                l.button("Claude Code", tr("Reads your limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
+                l.button("Claude Code", tr("Claude Code looks them up; Smooth never sees your sign-in"), tr("Connect"), Act::ClaudeSetup);
             }
             l.toggle("Codex", tr("Reads what it writes down on this PC"), cfg.ai.codex, |c| c.ai.codex ^= true);
             for (i, s) in cfg.ai.sources.iter().enumerate() {
