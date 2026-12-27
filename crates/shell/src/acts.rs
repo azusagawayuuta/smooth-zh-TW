@@ -370,12 +370,16 @@ impl App {
             }
             Act::ClaudeSetup => {
                 match crate::install::claude_setup() {
-                    Ok(()) => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),
+                    Ok(()) => self.say("Claude Code", tr("Connected. The limits appear in a moment.")),
                     Err(e) => self.say(tr("That did not work"), &e),
                 }
                 self.st.claude_ready = crate::install::claude_ready();
+                if self.st.claude_ready {
+                    self.ask_limits(false);
+                }
                 self.dirty |= topic::VIEW | topic::LIMITS;
             }
+            Act::AskLimits => self.ask_limits(true),
             Act::LookForUpdate => self.look_for_update(),
             Act::Update => {
                 if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {

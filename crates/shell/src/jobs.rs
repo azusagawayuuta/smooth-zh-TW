@@ -55,6 +55,8 @@ pub enum Msg {
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
+    /// Claude Code was asked for its limits, or what went wrong.
+    Asked(Result<(), String>),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
@@ -360,6 +362,15 @@ pub fn github(link: &Link, user: &str) {
 pub fn claude_file() -> PathBuf {
     data_dir().join("claude.json")
 }
+/// Where its answer to `/usage` is kept.
+fn answer_file() -> PathBuf {
+    data_dir().join("claude-usage.txt")
+}
+/// Has Claude Code itself look up the limits. It uses its own sign-in, which we never see, and nothing of the limits.
+pub fn ask_claude(link: &Link) {
+    let link = link.clone();
+    thread("ask", move || link.send(Msg::Asked(crate::install::ask_claude().and_then(|t| smooth_core::store::write_atomic(&answer_file(), t.as_bytes()).map_err(|e| e.to_string())))));
+}
 fn age(p: &std::path::Path) -> Option<i64> {
     Some(p.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64)
 }
@@ -391,7 +402,10 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
     let (link, cfg) = (link.clone(), cfg.clone());
     thread("limits", move || {
         let f = claude_file();
-        let mut all: Vec<Plan> = std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)).into_iter().collect();
+        let line = std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?));
+        let f = answer_file();
+        let asked = std::fs::read_to_string(&f).ok().zip(age(&f)).and_then(|(t, at)| usage::asked(&t, at, to_local(at)));
+        let mut all: Vec<Plan> = usage::both(line, asked).into_iter().collect();
         if cfg.codex {
             all.extend(codex());
         }

@@ -70,6 +70,8 @@ pub enum Tick {
     Calendars,
     Github,
     Limits,
+    /// Have Claude Code look up its limits.
+    Ask,
     Agents,
     /// Is there a new version?
     Update,
@@ -324,7 +326,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Ask, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -628,6 +630,12 @@ impl App {
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
+            }
+            Tick::Ask => {
+                if self.st.claude_ready && !self.game && self.st.cfg.bar.order.contains(&Island::Ai) {
+                    self.ask_limits(false);
+                }
+                self.after(Tick::Ask, 5 * 60_000);
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
@@ -1017,6 +1025,15 @@ impl App {
                     self.dirty |= topic::LIMITS;
                 }
                 self.limits();
+            }
+            Msg::Asked(r) => {
+                let pressed = self.st.asking.take() == Some(true);
+                self.dirty |= topic::LIMITS;
+                match r {
+                    Ok(()) => self.after(Tick::Limits, 0),
+                    Err(e) if pressed => self.say(tr("That did not work"), &e),
+                    Err(_) => {}
+                }
             }
             Msg::Release(a) => self.newest(a),
             Msg::Fetched(v) => {
@@ -1779,6 +1796,13 @@ impl App {
         }
     }
     /// Say when a limit is nearly used up, and when it is back.
+    pub fn ask_limits(&mut self, pressed: bool) {
+        if self.st.asking.is_none() {
+            jobs::ask_claude(&self.link);
+        }
+        self.st.asking = Some(pressed || self.st.asking == Some(true));
+        self.dirty |= topic::LIMITS;
+    }
     fn limits(&mut self) {
         let now = util::now();
         let seats = usage::seats(&self.st.cfg.ai, &self.st.accounts);

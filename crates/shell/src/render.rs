@@ -218,6 +218,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 What::Settings(Page::Ai)
             }
         }
+        "refreshing" => {
+            (st.claude_ready, st.asking) = (true, Some(true));
+            What::Widget(Island::Ai)
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),

@@ -214,6 +214,8 @@ pub enum Act {
     Set(Change),
     Autostart(bool),
     ClaudeSetup,
+    /// Look the limits up now.
+    AskLimits,
     /// Ask for a new version now.
     LookForUpdate,
     Update,
@@ -420,6 +422,8 @@ pub struct State {
     /// The main one of the screens with a bar.
     pub main: isize,
     pub claude_ready: bool,
+    /// Claude Code is looking up its limits; `Some(true)` when somebody pressed the button.
+    pub asking: Option<bool>,
     pub autostart: bool,
 }
 
@@ -500,6 +504,7 @@ impl State {
             monitor: 0,
             main: 0,
             claude_ready: false,
+            asking: None,
             autostart: false,
         }
     }

@@ -20,6 +20,7 @@ pub mod g {
     pub const LOCK: char = '\u{E72E}';
     pub const MOON: char = '\u{E708}';
     pub const RESTART: char = '\u{E777}';
+    pub const REFRESH: char = '\u{E72C}';
     pub const SIGN_OUT: char = '\u{F3B1}';
     pub const PLAY: char = '\u{F5B0}';
     pub const PAUSE: char = '\u{F8AE}';

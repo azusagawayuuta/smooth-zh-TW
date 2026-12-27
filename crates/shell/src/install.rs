@@ -234,6 +234,47 @@ fn claude_undo() -> Result<(), String> {
     write_settings(m)
 }
 
+/// The program itself: where its installer puts it, or wherever it can be found.
+fn claude_exe() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::iter::once(folder("USERPROFILE", r".local\bin")).chain(std::env::split_paths(&path)).map(|d| d.join("claude.exe")).find(|p| p.is_file())
+}
+/// What `/usage` says. No model is asked, so it costs nothing.
+pub fn ask_claude() -> Result<String, String> {
+    let exe = claude_exe().ok_or(tr("Claude Code was not found on this computer"))?;
+    let mut child = Command::new(exe)
+        .args(["-p", "/usage", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--settings", r#"{"disableAllHooks":true}"#])
+        .current_dir(util::data_dir())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let mut out = child.stdout.take().ok_or("stdout")?;
+    let reader = std::thread::spawn(move || {
+        let mut b = vec![];
+        let _ = out.read_to_end(&mut b);
+        b
+    });
+    let since = std::time::Instant::now();
+    while matches!(child.try_wait(), Ok(None)) {
+        if since.elapsed() > Duration::from_secs(30) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(tr("Claude Code did not answer").into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let answer = reader.join().unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_slice(&answer).unwrap_or_default();
+    let text = v.get("result").and_then(|r| r.as_str()).unwrap_or_default();
+    match smooth_core::usage::asked(text, 0, 0) {
+        Some(_) => Ok(text.lines().filter(|l| l.starts_with("Current ")).collect::<Vec<_>>().join("\n")),
+        None => Err(tr("Claude Code told no limits. Is it signed in?").into()),
+    }
+}
+
 /// Windows would look in its own folder first and find the `bash` of its Linux subsystem there.
 fn git_bash() -> Option<PathBuf> {
     let windows = std::env::var("SystemRoot").unwrap_or("C:\\Windows".into()).to_lowercase();
