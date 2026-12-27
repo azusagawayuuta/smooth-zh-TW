@@ -11,9 +11,9 @@ This is an unofficial, modified version of Smooth v0.5.0 by fursonek and the Smo
 - 日期、時間與時間長度改用中文格式。
 - 支援中文輸入：「計時 10」、「明天 15:30」，並可辨識中文訊息中的驗證碼。
 - 工具列右鍵選單新增「自動隱藏工具列」開關（2026-12-27）。
-- AI 用量限額在尚未收到資料時會說明原因：只有終端機版的 Claude Code 會提供限額（2026-12-27）。
+- AI 用量限額面板新增重新整理按鈕，並每 5 分鐘自動更新：由電腦上的 Claude Code 查詢，Smooth 不會接觸登入資料（2026-12-27）。
 - Added a Traditional Chinese interface, language option, date and time formats, and Chinese input for timers, events and login codes.
-- Added an auto-hide switch to the bar's right-click menu, and an explanation when Claude Code has not reported any limits yet.
+- Added an auto-hide switch to the bar's right-click menu, and a refresh button for the AI limits, which also update every five minutes; Claude Code looks them up.
 
 ## 使用前請注意
 
@@ -181,7 +181,7 @@ else talks to the network only once you switch it on:
 
 Login codes are found by looking at notifications on your computer, and stay there. The clipboard list, pictures included, is
 a folder on your computer and nothing else. It can be switched off, and leaves out what password managers mark as private. AI plan limits come from files T3 Code and Codex keep on your computer and from the
-status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. The pictures of
+status line of Claude Code, which you can connect in the settings; once connected, Smooth also has Claude Code look them up every five minutes. Smooth never signs in anywhere for them. The pictures of
 people in notifications come from the list of notifications Windows keeps.
 
 ## Limits from anywhere
