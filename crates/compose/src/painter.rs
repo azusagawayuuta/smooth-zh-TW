@@ -40,12 +40,15 @@ type Key = (u32, u16, Align, bool, bool);
 pub struct Shared {
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
-    locale: RefCell<HSTRING>,
     family: RefCell<(HSTRING, HSTRING)>,
+    /// The language of the texts. It decides which typeface stands in for signs that the chosen one does not have.
+    locale: RefCell<HSTRING>,
     round: ID2D1StrokeStyle,
     /// Figures of equal width, so clocks and percentages do not wobble.
     tabular: IDWriteTypography,
     widths: RefCell<Widths>,
+    /// Texts that did not fit where they were drawn, once somebody asked for them.
+    cut: RefCell<Option<std::collections::BTreeSet<String>>>,
 }
 
 /// The size of a line of text, by its text, size and weight.
@@ -62,9 +65,10 @@ impl Shared {
                 dwrite,
                 tabular,
                 widths: Default::default(),
+                cut: Default::default(),
                 formats: Default::default(),
-                locale: Default::default(),
                 family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
+                locale: Default::default(),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
             })
         }
@@ -73,18 +77,20 @@ impl Shared {
     pub fn set_family(&self, name: &str) {
         let sys = name.is_empty() || !self.has_family(name);
         *self.family.borrow_mut() = if sys { ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into()) } else { (name.into(), name.into()) };
-        self.forget();
-    }
-    /// Whose shapes of Chinese characters to use, such as `zh-TW`; empty: whatever Windows picks.
-    pub fn set_locale(&self, name: &str) {
-        if *self.locale.borrow() != name {
-            *self.locale.borrow_mut() = name.into();
-            self.forget();
-        }
-    }
-    fn forget(&self) {
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
+    }
+    /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
+    pub fn cut(&self) -> Vec<String> {
+        self.cut.replace(Some(Default::default())).into_iter().flatten().collect()
+    }
+    /// A tag such as `ja-JP`.
+    pub fn set_locale(&self, tag: &str) {
+        if *self.locale.borrow() != tag {
+            *self.locale.borrow_mut() = tag.into();
+            self.formats.borrow_mut().clear();
+            self.widths.borrow_mut().clear();
+        }
     }
     pub fn has_family(&self, name: &str) -> bool {
         unsafe {
@@ -345,6 +351,12 @@ impl<'a> Painter<'a> {
     }
     /// One line, vertically centred in `a`, ending with an ellipsis when it does not fit.
     pub fn text(&self, s: &str, a: Rect, t: TextStyle) {
+        if let Some(cut) = self.gfx.shared.cut.borrow_mut().as_mut() {
+            let (w, h) = self.gfx.shared.measure(s, t.size, t.weight, t.wrap.then_some(a.w));
+            if a.w > 0.0 && if t.wrap { h > a.h + 0.5 } else { w > a.w + 0.5 } {
+                cut.insert(s.to_string());
+            }
+        }
         if s.is_empty() || a.w <= 0.0 || !self.sees(a) {
             return;
         }
