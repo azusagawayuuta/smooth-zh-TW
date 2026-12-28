@@ -1,7 +1,7 @@
 # Smooth 0.6.0 修改版（非官方）
 
 這是 [fursonek/smooth](https://github.com/fursonek/smooth) v0.6.0 的修改版，與原作者無關，問題請勿回報給原作者。
-官方 0.6.0 已內建繁體中文。如果不需要下列功能，建議直接使用官方版。
+介面使用官方 0.6.0 內建的繁體中文，並加入下列功能。
 
 This is an unofficial, modified version of Smooth v0.6.0 by fursonek and the Smooth contributors. Modified on 2026-12-28.
 
